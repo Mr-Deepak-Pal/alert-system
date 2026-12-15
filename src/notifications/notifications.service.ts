@@ -1,7 +1,4 @@
-import {
-  Injectable,
-  BadRequestException,
-} from '@nestjs/common';
+import { Injectable, BadRequestException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 
 import {
@@ -9,37 +6,32 @@ import {
   SendNotificationDto,
 } from './dto/send-notification.dto';
 
-type NotificationRecord = SendNotificationDto & {
-  id: string;
-  status: string;
-  createdAt: Date;
-};
+import { EmailService } from './services/email.service';
+import { SmsService } from './services/sms.service';
+import { WhatsAppService } from './services/whatsapp.service';
+import { NotificationHistoryService } from './services/notification-history.service';
+import { NotificationRecord } from './types/notification-record.type';
 
 @Injectable()
 export class NotificationsService {
-  private notificationHistory: NotificationRecord[] = [];
+  constructor(
+    private readonly emailService: EmailService,
+    private readonly smsService: SmsService,
+    private readonly whatsAppService: WhatsAppService,
+    private readonly historyService: NotificationHistoryService,
+  ) {}
 
   sendNotification(dto: SendNotificationDto) {
     const { channel, recipient, message } = dto;
 
     if (channel === NotificationChannel.EMAIL) {
-      console.log(
-        `Sending Email to ${recipient}: ${message}`,
-      );
+      this.emailService.send(recipient, message);
     } else if (channel === NotificationChannel.SMS) {
-      console.log(
-        `Sending SMS to ${recipient}: ${message}`,
-      );
-    } else if (
-      channel === NotificationChannel.WHATSAPP
-    ) {
-      console.log(
-        `Sending WhatsApp to ${recipient}: ${message}`,
-      );
+      this.smsService.send(recipient, message);
+    } else if (channel === NotificationChannel.WHATSAPP) {
+      this.whatsAppService.send(recipient, message);
     } else {
-      throw new BadRequestException(
-        'Unsupported notification channel',
-      );
+      throw new BadRequestException('Unsupported notification channel');
     }
 
     const notification: NotificationRecord = {
@@ -51,7 +43,7 @@ export class NotificationsService {
       createdAt: new Date(),
     };
 
-    this.notificationHistory.push(notification);
+    this.historyService.save(notification);
 
     return {
       success: true,
@@ -60,6 +52,6 @@ export class NotificationsService {
   }
 
   getHistory() {
-    return this.notificationHistory;
+    return this.historyService.findAll();
   }
 }
