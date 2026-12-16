@@ -1,49 +1,42 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
+import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 
 import {
   NotificationChannel,
   SendNotificationDto,
 } from './dto/send-notification.dto';
 
-import { EmailService } from './services/email.service';
-import { SmsService } from './services/sms.service';
-import { WhatsAppService } from './services/whatsapp.service';
 import { NotificationHistoryService } from './services/notification-history.service';
-import { NotificationRecord } from './types/notification-record.type';
+import {
+  NOTIFICATION_SENDERS,
+  NotificationSender,
+} from './types/notification-sender.type';
 
 @Injectable()
 export class NotificationsService {
   constructor(
-    private readonly emailService: EmailService,
-    private readonly smsService: SmsService,
-    private readonly whatsAppService: WhatsAppService,
+    @Inject(NOTIFICATION_SENDERS)
+    private readonly senders: NotificationSender[],
     private readonly historyService: NotificationHistoryService,
   ) {}
 
   sendNotification(dto: SendNotificationDto) {
     const { channel, recipient, message } = dto;
 
-    if (channel === NotificationChannel.EMAIL) {
-      this.emailService.send(recipient, message);
-    } else if (channel === NotificationChannel.SMS) {
-      this.smsService.send(recipient, message);
-    } else if (channel === NotificationChannel.WHATSAPP) {
-      this.whatsAppService.send(recipient, message);
-    } else {
+    const sender = this.senders.find(
+      (candidate) => candidate.channel === channel,
+    );
+
+    if (!sender) {
       throw new BadRequestException('Unsupported notification channel');
     }
 
-    const notification: NotificationRecord = {
-      id: randomUUID(),
+    sender.send(recipient, message);
+
+    const notification = this.historyService.recordSent(
       channel,
       recipient,
       message,
-      status: 'SIMULATED_SENT',
-      createdAt: new Date(),
-    };
-
-    this.historyService.save(notification);
+    );
 
     return {
       success: true,
